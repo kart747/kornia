@@ -1,0 +1,30 @@
+name: MPS timing of warp_perspective
+on:
+  push:
+    branches: [mps-timing]
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: branch}
+      - uses: actions/checkout@v4
+        with: {repository: kornia/kornia, ref: 2c796eec59099df60e142f96511605eb487ddac1, path: base}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install torch==2.16.0 numpy kornia_rs packaging
+      - name: Check that one process runs
+        run: cd branch && python - branch mps eager small < timing/bench3.py
+      - name: Eager
+        run: |
+          for g in small large; do bash branch/timing/bench3.sh "$PWD/base" "$PWD/branch" "$(which python)" "$PWD/eager.jsonl" mps eager $g 4; done
+          python branch/timing/bench3_table.py eager.jsonl
+      - name: Compiled
+        continue-on-error: true
+        run: |
+          (cd branch && python - branch mps compiled small < timing/bench3.py) | tail -c 300
+          for g in small large; do bash branch/timing/bench3.sh "$PWD/base" "$PWD/branch" "$(which python)" "$PWD/compiled.jsonl" mps compiled $g 4; done
+          python branch/timing/bench3_table.py compiled.jsonl
